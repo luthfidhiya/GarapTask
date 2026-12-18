@@ -1,0 +1,127 @@
+@import 'tailwindcss';
+
+/* Alasan tiap warna ada di docs/DESIGN.md. */
+:root { color-scheme: light dark; }
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+
+@theme inline {
+  --font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --color-ground: light-dark(#f1efea, #12161d);
+  --color-surface: light-dark(#fffefc, #1b212b);
+  --color-sunk: light-dark(#f6f4ef, #242c38);
+  --color-line: light-dark(#dedbd2, #343e4d);
+  --color-edge: light-dark(#807e77, #7c8798);
+  --color-ink: light-dark(#1c222b, #e8ebf0);
+  --color-soft: light-dark(#575d68, #a8b1bf);
+  --color-brand: light-dark(#1f4e8c, #93bdf5);
+  --color-brand-deep: light-dark(#173d70, #b0cffa);
+  --color-on-brand: light-dark(#ffffff, #0d1b30);
+  --color-side: light-dark(#193660, #0d1118);
+  --color-side-ink: light-dark(#f0f4fa, #e8ebf0);
+  --color-side-soft: light-dark(#b7c6de, #a8b1bf);
+  --color-side-on: light-dark(#2b4d80, #263244);
+  --color-brick: light-dark(#b03f17, #f39a74);
+  --color-on-brick: light-dark(#ffffff, #2a1108);
+  --color-brick-wash: light-dark(#fbe9e1, #3a2118);
+}
+
+@layer base {
+  body { @apply bg-ground font-sans text-[15px] leading-normal text-ink; }
+  a[href], button, summary, select, label[for], label:has(input[type='checkbox']), input[type='checkbox'], input[type='date'] { cursor: pointer; }
+  :disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+  .on-side :focus-visible { outline-color: var(--color-side-ink); }
+  h1 { @apply text-[26px] leading-tight font-bold tracking-tight text-balance sm:text-[32px]; }
+  ::placeholder { color: var(--color-soft); opacity: 1; }
+  summary::-webkit-details-marker { display: none; }
+  /* Guliran ramping tanpa jalur. Di layar sentuh dibiarkan, karena bawaannya sudah tipis dan hilang sendiri. */
+  @media (pointer: fine) {
+    * { --guliran: color-mix(in srgb, var(--color-edge) 55%, transparent); --guliran-aktif: var(--color-edge); }
+    .on-side, .on-side * { --guliran: color-mix(in srgb, var(--color-side-soft) 40%, transparent); --guliran-aktif: var(--color-side-soft); }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+    ::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 99px; background: var(--guliran) padding-box; min-height: 40px; }
+    ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: var(--guliran-aktif); }
+    @supports not selector(::-webkit-scrollbar) {
+      * { scrollbar-width: thin; scrollbar-color: var(--guliran) transparent; }
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-edge bg-surface px-3.5 font-medium text-ink transition-colors hover:bg-sunk active:bg-line disabled:opacity-60 md:min-h-9;
+  }
+  .btn-main { @apply border-brand bg-brand text-on-brand hover:border-brand-deep hover:bg-brand-deep active:bg-brand-deep; }
+  .btn-plain { @apply border-transparent bg-transparent text-soft hover:bg-sunk hover:text-ink; }
+  .btn-danger { @apply border-brick bg-brick text-on-brick hover:bg-brick hover:brightness-110 active:brightness-90; }
+  .btn[aria-pressed='true'] { @apply border-brand bg-brand text-on-brand; }
+  .field {
+    @apply block min-h-11 w-full rounded-lg border border-edge bg-surface px-3 py-1.5 text-base text-ink transition-colors hover:border-brand disabled:opacity-60 disabled:hover:border-edge md:min-h-9 md:text-[15px];
+  }
+  textarea.field { @apply resize-y leading-normal; }
+  .field-label { @apply mb-1 block text-sm font-medium text-soft; }
+  /* Tab map: judul menempel di atas lembarnya. */
+  .tab { @apply inline-flex min-h-9 items-center gap-2 rounded-t-xl border border-b-0 border-line bg-surface px-4 text-[15px] font-semibold; }
+  .tab-alert { @apply border-brick bg-brick text-on-brick; }
+  .sheet { @apply overflow-hidden rounded-xl rounded-tl-none border border-line bg-surface; }
+  .tab-alert + .sheet { @apply border-brick; }
+  .check { @apply grid size-5 shrink-0 appearance-none place-content-center rounded border-[1.5px] border-edge bg-surface hover:border-brand checked:border-brand checked:bg-brand; }
+  .check:checked::before { content: ''; width: 12px; height: 12px; background: var(--color-on-brand); clip-path: polygon(14% 47%, 4% 60%, 40% 92%, 97% 20%, 84% 9%, 38% 68%); }
+  @media (forced-colors: active) { .check { appearance: auto; } }
+}
+
+dialog::backdrop { background: rgb(10 15 25 / 0.55); }
+
+/* Latar login: segi enam dari bentuk logo melayang pelan. Diam kalau perangkat minta gerak dikurangi. */
+.melayang { animation: melayang var(--lama, 40s) ease-in-out var(--tunda, 0s) infinite alternate; }
+@keyframes melayang {
+  from { transform: translate(0, 0) rotate(0deg); }
+  to { transform: translate(var(--dx, 40px), var(--dy, -60px)) rotate(var(--putar, 20deg)); }
+}
+@media (prefers-reduced-motion: reduce) { .melayang { animation: none; } }
+
+/* Pembuka: sekali saat aplikasi atau halaman masuk dibuka. --urut mengatur giliran. */
+.muncul { animation: muncul 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--urut, 0) * 70ms) backwards; }
+.muncul-logo { animation: muncul-logo 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) backwards; }
+.muncul-kiri { animation: muncul-kiri 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+.memudar { animation: memudar 1.2s ease-out backwards; }
+@keyframes muncul { from { opacity: 0; transform: translateY(12px); } }
+@keyframes muncul-logo { from { opacity: 0; transform: scale(0.6) rotate(-30deg); } }
+@keyframes muncul-kiri { from { opacity: 0; transform: translateX(-16px); } }
+@keyframes memudar { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .muncul, .muncul-logo, .muncul-kiri, .memudar { animation: none; } }
+
+/* Gerak tipis untuk hal yang baru terjadi. Semua di bawah 0,3 detik. */
+dialog[open] { animation: timbul 0.2s cubic-bezier(0.2, 0.7, 0.2, 1); }
+dialog[open]::backdrop { animation: memudar 0.2s ease-out; }
+.timbul-bawah { animation: timbul-bawah 0.25s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.memudar-cepat { animation: memudar 0.25s ease-out; }
+.lapis[data-state='open'] { animation: turun 0.15s ease-out; }
+.check:checked:focus::before { animation: centang 0.2s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.tumbuh { transform-origin: bottom; animation: tumbuh-y 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+.tumbuh-x { transform-origin: left; animation: tumbuh-x 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+/* Panel detail masuk dari luar layar kanan dan keluar ke sana lagi, di semua ukuran layar. */
+.panel-masuk { animation: dari-kanan 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.panel-keluar { animation: ke-kanan 0.22s cubic-bezier(0.4, 0, 1, 1) forwards; pointer-events: none; }
+@keyframes timbul { from { opacity: 0; transform: scale(0.96); } }
+@keyframes timbul-bawah { from { opacity: 0; transform: translateY(16px); } }
+@keyframes turun { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes centang { from { transform: scale(0.3); } }
+@keyframes tumbuh-y { from { transform: scaleY(0); } }
+@keyframes tumbuh-x { from { transform: scaleX(0); } }
+@keyframes dari-kanan { from { transform: translateX(100%); } }
+@keyframes ke-kanan { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  dialog[open], dialog[open]::backdrop, .timbul-bawah, .memudar-cepat, .lapis[data-state='open'], .check:checked:focus::before, .tumbuh, .tumbuh-x, .panel-masuk, .panel-keluar { animation: none; }
+  .putar { transition: none; }
+}
+
+/* Di HP kotak cari punya tombol tutup sendiri, jadi silang bawaan browser hanya jadi tanda silang kedua. */
+@media (width < 48rem) {
+  #cari::-webkit-search-cancel-button { appearance: none; display: none; }
+}

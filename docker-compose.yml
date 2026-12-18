@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${BIND:-127.0.0.1}:${APP_PORT:-3000}:3000"
+    environment:
+      APP_PASSWORD_HASH: ${APP_PASSWORD_HASH:?Run bun run hash-password first}
+      TZ: ${TZ:-Asia/Jakarta}
+      COOKIE_SECURE: ${COOKIE_SECURE:-1}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+    volumes:
+      - data:/data
+volumes:
+  data:
