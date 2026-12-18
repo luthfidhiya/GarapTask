@@ -1,15 +1,29 @@
+# Runs behind a reverse proxy container (Caddy) on a shared Docker network.
+# No port is published on the host: the proxy reaches the app at garaptask:3000.
+name: garaptask
+
 services:
   app:
     build: .
+    image: garaptask
+    # Fixed name so the proxy can address it, and so it does not clash with
+    # other projects' "app" services on the shared network.
+    container_name: garaptask
     restart: unless-stopped
-    ports:
-      - "${BIND:-127.0.0.1}:${APP_PORT:-3000}:3000"
     environment:
       APP_PASSWORD_HASH: ${APP_PASSWORD_HASH:?Run bun run hash-password first}
       TZ: ${TZ:-Asia/Jakarta}
       COOKIE_SECURE: ${COOKIE_SECURE:-1}
-      TRUST_PROXY: ${TRUST_PROXY:-0}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
     volumes:
       - data:/data
+    networks:
+      - proxy
+
 volumes:
   data:
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy}

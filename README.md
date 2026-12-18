@@ -31,7 +31,7 @@ GarapTask organizes work as **Workspace → Client (optional) → Project → Ta
 | Server | [Hono](https://hono.dev), `bun:sqlite` (WAL mode) |
 | Web | React 19, Vite, Tailwind CSS 4, Radix UI, dnd-kit, Phosphor Icons |
 | AI integration | [Model Context Protocol](https://modelcontextprotocol.io) server at `/mcp` |
-| Deployment | Docker image, Docker Compose |
+| Deployment | Docker Compose behind a Caddy container on a shared network |
 
 ## Getting started
 
@@ -73,28 +73,88 @@ Settings are read from the environment. `.env.example` lists them with comments.
 | `HOST` | `127.0.0.1` | Listen address for `bun run start` (the Docker image uses `0.0.0.0`) |
 | `PORT` | `3000` | Listen port |
 | `DB_PATH` | `./data/tasks.db` | SQLite file. Backups go to a `backups` folder next to it |
-| `BIND`, `APP_PORT` | `127.0.0.1`, `3000` | Host address and port published by Docker Compose |
+| `PROXY_NETWORK` | `proxy` | Docker Compose only: the external network shared with the reverse proxy container |
 
 ## Deployment
 
-The app is built to run in Docker behind a reverse proxy that terminates HTTPS.
+The app runs in Docker behind a reverse proxy container (Caddy) that terminates HTTPS. Both containers join one shared Docker network, and the proxy reaches the app by its container name, `garaptask:3000`. No port is published on the host.
+
+```
+Internet ──HTTPS──▶ caddy container :443 ──network "proxy"──▶ garaptask container :3000 ──▶ data volume
+```
+
+### 1. Shared network and Caddy
+
+Skip this step if a proxy container already runs on a shared network. Otherwise create the network once:
+
+```sh
+docker network create proxy
+```
+
+and run Caddy on it, for example from its own folder:
+
+```yaml
+# caddy/docker-compose.yml
+services:
+  caddy:
+    image: caddy:2
+    container_name: caddy
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [proxy]
+volumes:
+  caddy_data:
+  caddy_config:
+networks:
+  proxy:
+    external: true
+```
+
+If your network has another name, set `PROXY_NETWORK` in GarapTask's `.env`.
+
+### 2. GarapTask
 
 ```sh
 git clone https://github.com/luthfidhiya/GarapTask.git
 cd GarapTask
 cp .env.example .env
 bun run hash-password            # or run `bun run hash-password --print` elsewhere and paste the value
-# in .env: COOKIE_SECURE=1, and TRUST_PROXY=1 when behind a proxy
+# in .env: COOKIE_SECURE=1 and TRUST_PROXY=1
 docker compose up -d --build
 ```
 
-The container listens on `127.0.0.1:3000` of the host and stores data in the `data` volume. The image runs the test suite during the build, so a failing test stops the deploy.
+The container is named `garaptask` and stores data in the `garaptask_data` volume. The image runs the test suite during the build, so a failing test stops the deploy. Run `docker compose` from this folder only; the build uses the files as they are on disk, including uncommitted changes.
 
 To change the password, run `bun run hash-password` again and then `docker compose up -d`. Every existing session is signed out.
 
+### 3. Caddyfile
+
+Point a DNS record at the server, then add a site block:
+
+```caddyfile
+tasks.example.com {
+	reverse_proxy garaptask:3000
+}
+```
+
+Caddy gets the certificate on its own and sets `X-Forwarded-For` to the visitor's IP, which the app reads when `TRUST_PROXY=1`. Check and apply the change without restarting Caddy:
+
+```sh
+docker exec caddy caddy validate --config /etc/caddy/Caddyfile
+docker exec caddy caddy reload --config /etc/caddy/Caddyfile
+```
+
+The Caddyfile is mounted as a single file. Editors that save by replacing the file leave the container with the old content, and the reload changes nothing. Check with `docker exec caddy cat /etc/caddy/Caddyfile`, and run `docker restart caddy` if it is stale.
+
+Open the Security page in the app and check that it shows your real public IP, not a `172.x` Docker address.
+
 ### Caddy with Cloudflare proxy
 
-Behind Cloudflare's proxy, Caddy sees Cloudflare's address instead of the visitor's. Trust `CF-Connecting-IP` only for requests that come from Cloudflare:
+This applies only when the DNS record is proxied (orange cloud). With "DNS only", the setup above is complete. Behind Cloudflare's proxy, Caddy sees Cloudflare's address instead of the visitor's. Trust `CF-Connecting-IP` only for requests that come from Cloudflare:
 
 ```caddyfile
 {
@@ -105,14 +165,16 @@ Behind Cloudflare's proxy, Caddy sees Cloudflare's address instead of the visito
 }
 
 tasks.example.com {
-	reverse_proxy 127.0.0.1:3000 {
+	reverse_proxy garaptask:3000 {
 		header_up X-Forwarded-For {client_ip}
 	}
 }
 ```
 
+The `servers` options apply to every site served by this Caddy.
+
 1. Compare the ranges above with <https://www.cloudflare.com/ips/>, since they change over time.
-2. Set `TRUST_PROXY=1` and `COOKIE_SECURE=1` in `.env`, then run `docker compose up -d`.
+2. Keep `TRUST_PROXY=1` and `COOKIE_SECURE=1` in `.env`. Backup uploads larger than 100 MB are rejected by Cloudflare's free plan.
 3. In Cloudflare, set SSL/TLS to **Full (strict)**. Flexible mode leaves the hop between Cloudflare and your server unencrypted.
 4. Allow port 443 on the server firewall for Cloudflare's ranges only.
 5. Open the Security page in the app and check that it shows your real public IP.
