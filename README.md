@@ -20,7 +20,7 @@ GarapTask organizes work as **Workspace → Client (optional) → Project → Ta
 - **Inbox (Usulan)** for tasks without a project and for proposals sent by an AI agent through MCP. Nothing from the agent is applied until you accept it.
 - **Trash** keeps deleted tasks for 30 days, with undo right after deleting.
 - **Manual backup and restore** from the app: create, download, upload, and restore SQLite snapshots. No scheduled backups.
-- **Security page** listing signed-in devices, blocked IPs, and 90 days of sign-in history.
+- **Security page** listing signed-in devices, blocked IPs, 90 days of sign-in history, and when and from where the MCP token was last used.
 - Light and dark themes, a mobile layout with bottom navigation, keyboard shortcuts, and reduced-motion support.
 
 ## Tech stack
@@ -226,7 +226,7 @@ bun run mcp-token            # creates a token and prints the `claude mcp add` c
 bun run mcp-token --revoke   # revokes the token
 ```
 
-In Docker: `docker compose exec -e MCP_URL=https://YOUR_HOST/mcp app bun scripts/mcp-token.ts`. Only one token is valid at a time, and it is stored hashed. Anything the agent reads is sent to the agent's provider.
+In Docker: `docker compose exec -e MCP_URL=https://YOUR_HOST/mcp app bun scripts/mcp-token.ts`. Only one token is valid at a time, and it is stored hashed. The Security page shows when the token was last used, from which IP and program, and can revoke it. Anything the agent reads is sent to the agent's provider.
 
 ## Usage tips
 

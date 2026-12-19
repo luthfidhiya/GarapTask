@@ -3,6 +3,7 @@ import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { Security } from '../shared/types.ts'
 import { fail, id, type Body, type Ctx } from './context.ts'
+import { revokeToken, tokenInfo } from './token.ts'
 
 const COOKIE = 'sesi'
 const MINUTE = 60_000
@@ -40,20 +41,24 @@ export function ipKey(raw: string): string {
   return full.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, '')).join(':').slice(0, 40) + '::/64'
 }
 
+/** IP pengirim. Di belakang proxy, yang dipakai alamat paling belakang di X-Forwarded-For, yaitu yang ditulis proxy sendiri. */
+export function clientIp(ctx: Pick<Ctx, 'trustProxy'>, c: Context): string {
+  if (ctx.trustProxy) {
+    const fwd = c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim()
+    if (fwd) return ipKey(fwd)
+  }
+  return ipKey((c.env as Bun.Server<unknown> | undefined)?.requestIP?.(c.req.raw)?.address ?? 'lokal')
+}
+export const userAgent = (c: Context) => (c.req.header('user-agent') ?? '').slice(0, 300)
+
 const wait = (ms: number) => ms > HOUR ? `${Math.ceil(ms / HOUR)} jam` : `${Math.max(1, Math.ceil(ms / MINUTE))} menit`
 
 export function authRoutes(ctx: Ctx) {
   const { db } = ctx
   // Hash password ikut dihitung, jadi ganti password otomatis mengakhiri semua sesi.
   const hash = (token: string) => createHash('sha256').update(token + ctx.passwordHash).digest('hex')
-  const ip = (c: Context) => {
-    if (ctx.trustProxy) {
-      const fwd = c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim()
-      if (fwd) return ipKey(fwd)
-    }
-    return ipKey((c.env as Bun.Server<unknown> | undefined)?.requestIP?.(c.req.raw)?.address ?? 'lokal')
-  }
-  const agent = (c: Context) => (c.req.header('user-agent') ?? '').slice(0, 300)
+  const ip = (c: Context) => clientIp(ctx, c)
+  const agent = userAgent
 
   const keep = (c: Context, token: string, ms: number) =>
     setCookie(c, COOKIE, token, { httpOnly: true, secure: ctx.secureCookie, sameSite: 'Lax', path: '/', maxAge: Math.floor(ms / 1000) })
@@ -143,7 +148,12 @@ export function authRoutes(ctx: Ctx) {
       blocks: db.query('SELECT ip, fails, until FROM login_blocks WHERE until > ? ORDER BY until DESC LIMIT 100').all(now) as Security['blocks'],
       logins: db.query('SELECT id, at, ip, agent, ok FROM logins ORDER BY id DESC LIMIT 100').all() as Security['logins'],
       week_fails: (db.query('SELECT count(*) AS n FROM logins WHERE ok = 0 AND at > ?').get(now - 7 * DAY) as { n: number }).n,
+      mcp: tokenInfo(ctx),
     } satisfies Security)
+  })
+  security.post('/mcp-token/revoke', (c) => {
+    revokeToken(ctx)
+    return c.json({ ok: true })
   })
   security.post('/sessions/clear', (c) => {
     db.query('DELETE FROM sessions WHERE rowid <> ?').run(session(c))

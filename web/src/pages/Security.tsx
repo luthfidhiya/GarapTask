@@ -1,4 +1,4 @@
-import { CheckCircle, Desktop, Prohibit, ShieldCheck, Warning, XCircle } from '@phosphor-icons/react'
+import { CheckCircle, Desktop, Plugs, Prohibit, ShieldCheck, Warning, XCircle } from '@phosphor-icons/react'
 import { useState } from 'react'
 import type { Security as Data } from '../../../shared/types.ts'
 import { Empty, Folder, Peek } from '../components/TaskList.tsx'
@@ -14,12 +14,16 @@ function device(ua: string) {
   return [browser, system].filter(Boolean).join(' di ') || 'Perangkat tidak dikenal'
 }
 
+/** Nama program agent AI, misalnya "claude-code/2.1.0" dari "claude-code/2.1.0 (cli)". */
+const program = (ua: string) => ua.split(' ')[0] || 'Program tidak dikenal'
+
 const ROW = 'flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-5 py-2.5 first:border-t-0'
 
 export function Security() {
   const { run, notify } = useApp()
   const data = useData<Data>('/security')
   const [ask, setAsk] = useState(false)
+  const [askRevoke, setAskRevoke] = useState(false)
   return (
     <div className="max-w-3xl">
       <h1>Keamanan</h1>
@@ -54,6 +58,31 @@ export function Security() {
               </div>
             )}
           </Folder>
+
+          <Folder title="Token agent AI (MCP)" icon={Plugs}>
+            {s.mcp ? <>
+              <div className={ROW}>
+                <span className="grid min-w-0 grow gap-0.5">
+                  <span className="font-medium wrap-anywhere">{s.mcp.used_at ? `Terakhir dipakai ${when(s.mcp.used_at)}` : 'Belum pernah dipakai'}</span>
+                  <span className="text-sm wrap-anywhere text-soft">
+                    {s.mcp.used_at && <>{program(s.mcp.agent)}, IP {s.mcp.ip}. </>}Dibuat {when(Date.parse(s.mcp.created_at))}.
+                  </span>
+                </span>
+                {!askRevoke && <button type="button" className="btn" onClick={() => setAskRevoke(true)}>Cabut</button>}
+              </div>
+              {askRevoke && (
+                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-2.5">
+                  <p className="grow">Cabut token? Agent AI langsung tidak bisa terhubung. Token baru dibuat lewat bun run mcp-token di server.</p>
+                  <button type="button" className="btn" onClick={() => setAskRevoke(false)}>Batal</button>
+                  <button type="button" className="btn btn-danger" onClick={async () => {
+                    setAskRevoke(false)
+                    if (await run(() => api('POST', '/mcp-token/revoke', {}))) notify('Token MCP dicabut')
+                  }}>Cabut token</button>
+                </div>
+              )}
+            </> : <Empty><p>Tidak ada token aktif, jadi agent AI tidak bisa terhubung. Token dibuat lewat bun run mcp-token di server.</p></Empty>}
+          </Folder>
+          {s.mcp?.used_at && <p className="mt-3 text-sm text-soft">Kalau waktu atau IP di atas bukan dari kamu, cabut tokennya.</p>}
 
           {s.blocks.length > 0 && (
             <Folder title="IP yang sedang ditahan" icon={Prohibit} count={s.blocks.length}>

@@ -3,12 +3,13 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { Task } from '../shared/types.ts'
+import { clientIp, userAgent } from './auth.ts'
 import { date, fail, type Body, type Ctx } from './context.ts'
 import { propose } from './proposals.ts'
 import { buildRecap } from './routes/recap.ts'
 import { bootstrap } from './structure.ts'
 import { getTask, inWorkspace, listTasks, matching } from './tasks.ts'
-import { validToken } from './token.ts'
+import { useToken } from './token.ts'
 
 const INSTRUCTIONS = `GarapTask, task manager pribadi. Susunannya: workspace > client (boleh kosong) > proyek > task.
 Semua perubahan masuk ke halaman Usulan dan baru berlaku setelah pemilik menerimanya di aplikasi. Jangan bilang task sudah dibuat atau diubah, bilang sudah diusulkan.
@@ -160,7 +161,7 @@ function build(ctx: Ctx): McpServer {
 
 export function mcpRoutes(ctx: Ctx) {
   return new Hono().all('/mcp', async (c) => {
-    if (!validToken(ctx, c.req.header('authorization'))) return c.json({ error: 'Token MCP salah atau sudah dicabut' }, 401)
+    if (!useToken(ctx, c.req.header('authorization'), { ip: clientIp(ctx, c), agent: userAgent(c) })) return c.json({ error: 'Token MCP salah atau sudah dicabut' }, 401)
     // Tanpa sesi: tiap permintaan berdiri sendiri, jadi tidak perlu saluran GET.
     if (c.req.method !== 'POST') return c.json({ error: 'Gunakan POST' }, 405, { Allow: 'POST' })
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })

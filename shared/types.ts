@@ -94,4 +94,6 @@ export interface Security {
   blocks: { ip: string; fails: number; until: number }[]
   logins: { id: number; at: number; ip: string; agent: string; ok: number }[]
   week_fails: number
+  /** Token MCP yang aktif. `created_at` berupa ISO, `used_at` kosong kalau belum pernah dipakai. */
+  mcp: { created_at: string; used_at: number | null; ip: string; agent: string } | null
 }

@@ -137,6 +137,11 @@ const MIGRATIONS = [`
     data TEXT NOT NULL
   );
   CREATE INDEX trash_deleted ON trash(deleted_at);
+`, `
+  -- Pemakaian terakhir token MCP (milidetik), supaya token yang bocor ketahuan dari halaman Keamanan.
+  ALTER TABLE api_tokens ADD COLUMN used_at INTEGER;
+  ALTER TABLE api_tokens ADD COLUMN ip TEXT NOT NULL DEFAULT '';
+  ALTER TABLE api_tokens ADD COLUMN agent TEXT NOT NULL DEFAULT '';
 `]
 
 /** Versi susunan database yang dipahami aplikasi ini. */

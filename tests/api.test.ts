@@ -336,6 +336,46 @@ test('MCP butuh token yang masih berlaku', async () => {
   await expect(connect(last)).rejects.toThrow()
 })
 
+test('pemakaian token MCP tercatat di Keamanan dan token bisa dicabut dari sana', async () => {
+  let clock = Date.parse('2026-12-17T08:00:00Z')
+  app = createApp({ db, today: () => today, now: () => clock, passwordHash, secureCookie: false, trustProxy: true })
+  const mcp = (token: string, ip: string, agent = 'claude-code/2.1.0 (cli)') => app.request('/mcp', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'x-forwarded-for': ip, 'user-agent': agent, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+  })
+  const info = async () => (await ok<Security>('GET', '/security')).mcp
+  expect(await info()).toBeNull()
+
+  const token = newToken({ db })
+  expect(await info()).toMatchObject({ used_at: null, ip: '', agent: '' })
+  expect((await mcp(token, '10.0.0.1')).status).toBe(200)
+  expect(await info()).toMatchObject({ used_at: clock, ip: '10.0.0.1', agent: 'claude-code/2.1.0 (cli)' })
+
+  // Dari tempat yang sama, cukup dicatat sekali per menit.
+  const first = clock
+  clock += 30_000
+  await mcp(token, '10.0.0.1')
+  expect((await info())!.used_at).toBe(first)
+  // IP lain langsung tercatat, supaya pemakai asing tidak tersembunyi.
+  await mcp(token, '1.1.1.1, 20.0.0.2')
+  expect(await info()).toMatchObject({ used_at: clock, ip: '20.0.0.2' })
+  clock += 61_000
+  await mcp(token, '20.0.0.2')
+  expect((await info())!.used_at).toBe(clock)
+
+  // Token salah tidak mengubah catatan.
+  const before = await info()
+  expect((await mcp('tm_salah', '30.0.0.3')).status).toBe(401)
+  expect(await info()).toEqual(before)
+
+  await ok('POST', '/mcp-token/revoke', {})
+  expect(await info()).toBeNull()
+  expect((await mcp(token, '10.0.0.1')).status).toBe(401)
+  // Mencabut butuh sesi login, bukan token MCP.
+  expect((await app.request('/api/mcp-token/revoke', { method: 'POST', headers: { authorization: `Bearer ${newToken({ db })}`, 'content-type': 'application/json' }, body: '{}' })).status).toBe(401)
+})
+
 test('hasil meeting lewat MCP menunggu diterima', async () => {
   const call = await connect(newToken({ db }))
   const np = { workspace: 'kantor', client: 'Client Z', project: 'Gudang' }
